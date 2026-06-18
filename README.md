@@ -1,312 +1,122 @@
+Markdown
+# FIFA World Cup Data Lake with DuckDB
 
-<div dir="rtl">
-
-# פרויקט Big Data – Data Lake עם DuckDB שלבים  ב+ג
-מגישים:
-
-אלעד נחום- 207201377
-
-נדב בן מלך- 211728316
-
-## כללי
-בפרויקט זה נבנה Data Lake בפורמט Parquet באמצעות DuckDB, על בסיס נתוני RAW בפורמט JSON.
-לאחר בניית המאגר, בוצע שלב חקר בסיסי (EDA) באמצעות שאילתות SQL בלבד, ללא שימוש ב-Pandas.
-
-הפרויקט כולל:
-- Data Lake מלא (לא מוגש)
-- Data Lake מדגמי (מוגש)
-- קוד פייתון ליצירת המאגרים
-- קוד פייתון לשאילתות בסיסיות על המאגר
-- README זה
+A high performance data engineering pipeline that transforms raw, semi structured FIFA World Cup event data into a highly optimized, partitioned columnar Data Lake using **DuckDB** and **Parquet**. This project demonstrates end-to-end data ingestion, localized partitioning strategy, and pure SQL Exploratory Data Analysis (EDA) without relying on traditional in memory data frameworks like Pandas.
 
 ---
 
-## רשימת קבצים שהוגשו
+## Architecture & Pipeline Overview
 
-- **part_B_create_full_datalake.py**  
-  סקריפט פייתון ליצירת ה-Data Lake המלא. קורא נתוני RAW בפורמט JSON, מסנן משחקי FIFA World Cup בלבד, וממיר את הנתונים לקבצי Parquet עם חלוקה למחיצות לפי שנה וחודש.
+The project is divided into two primary phases:
+1. **Data Lake Architecture (Phase B):** Ingesting complex, nested raw JSON datasets, filtering by specific competition parameters, and writing structured, partitioned Parquet files.
+2. **SQL-Native EDA (Phase C):** Running analytical and structural queries directly on the top of the Parquet-backed Data Lake using embedded SQL.
 
-- **part_B_create_sample_datalake.py**  
-  סקריפט ליצירת Data Lake מדגמי מתוך המאגר המלא. בוחר דוגמית מאוזנת של נתונים ממספר שנים שונות, תוך שמירה על מבנה זהה לדאטה המלא.
-
-- **part_C_basic_info.py**  
-  סקריפט להרצת שאילתות SQL בסיסיות (EDA) על ה-Data Lake. מציג מידע כללי על המאגר: מספר שורות, סכמת עמודות, ערכי NULL, רשימת קבצי Parquet ופיזור הנתונים.
-
-- **sample_datalake.ducklake/**  
-  תיקיית ה-Data Lake המדגמי שהוגשה. מכילה קבצי Parquet בלבד, מחולקים למחיצות לפי שנה וחודש, עם אותן עמודות ומבנה כמו ה-Data Lake המלא.
-
-- **README.md**  
-  קובץ תיעוד הפרויקט. מתאר את מקור הנתונים, שלבי העבודה (ב׳ ו-ג׳), מבנה ה-Data Lake, אופן ההרצה ותוצאות השאילתות הבסיסיות.
-
+[Raw JSON Analytics Data]
+│
+▼ (Filter: 'FIFA World Cup')
+[DuckDB Ingestion Engine]
+│
+▼ (Time-based Partitioning)
+[Parquet Data Lake Directory] (Split by Year/Month)
+│
+▼
+[Pure SQL Exploratory Data Analysis]
 
 
 ---
 
-## מקור הנתונים
-הנתונים נלקחו ממאגר open-data-master, הכולל נתוני כדורגל בפורמט JSON:
-- תיקיית `matches` – מידע כללי על משחקים
-- תיקיית `events` – אירועים מפורטים מתוך המשחקים
+## Repository Structure
 
-בפרויקט זה נעשה שימוש **רק במשחקים מתחרויות FIFA World Cup**.
-
-קישור:
-https://github.com/statsbomb/open-data
+* `part_B_create_full_datalake.py` - Core ETL script that processes raw JSON data, filters for FIFA World Cup matches/events, and creates the production grade Data Lake.
+* `part_B_create_sample_datalake.py` - Synthesizes a balanced, lightweight sample Data Lake from the full dataset for testing and evaluation purposes.
+* `part_C_basic_info.py` - Analytical suite that connects to the Data Lake and performs native SQL driven Exploratory Data Analysis (EDA).
+* `sample_datalake.ducklake/` - The generated sample storage directory containing partitioned Parquet files.
+* `README.md` - Project documentation and analysis summary.
 
 ---
 
-## שלב ב – בניית Data Lake
+## Phase B: Data Lake Ingestion & Partitioning
 
-### מטרה
-המרת נתוני RAW (JSON) ל-Data Lake בפורמט Parquet, עם חלוקה למחיצות (Partitions) על פי זמן.
+### Data Source
+The pipeline processes data from the **StatsBomb Open Data** ecosystem, utilizing two core relational entities:
+* `matches` directory: Contains metadata surrounding historical football matches.
+* `events` directory: Contains granular, event by event timelines (passes, shots, positions) for each match.
 
-### קבצים
-- part_B_create_full_datalake.py
-- part_B_create_sample_datalake.py
+### Ingestion Pipeline Logic
+1.  **Extraction:** Scans and loads semi structured raw JSON match logs.
+2.  **Transformation & Filtering:** Filters datasets explicitly where `competition_name = 'FIFA World Cup'`. It then resolves relationships to map relevant event timelines to their corresponding match profiles.
+3.  **Loading & Partitioning:** Exports records into a highly optimized compressed Parquet layout. Storage is optimized using a strict multi-level partitioning scheme based on time:
+    $$\text{Target Path} = \text{\texttt{year\_part}}=\langle\text{Year}\rangle/\text{\texttt{month\_part}}=\langle\text{Month}\rangle/$$
 
-### תהליך
-1. קריאת קבצי `matches`
-2. סינון משחקים לפי:
-   - `competition_name = 'FIFA World Cup'`
-3. חיבור קבצי `events` המתאימים למשחקים שנבחרו
-4. שמירת הנתונים בפורמט Parquet
-5. חלוקה למחיצות לפי:
-   - `year_part`
-   - `month_part`
-
-### תוצרים
-- **Data Lake מלא**  
-  תיקייה:  
-  `full_datalake.ducklake/`  
-  כולל את כל הנתונים הרלוונטיים (34.4 MB)
-
-- **Data Lake מדגמי**  
-  תיקייה:  
-  `sample_datalake.ducklake/`  
-  כולל דוגמית קטנה עם:
-  - אותן עמודות כמו בדאטה המלא
-  - פיזור טוב של נתונים משלוש שנים שונות (1958, 1970, 2018)
-  - גודל המתאים להגשה (3.44 MB)
-
-### פיזור הדוגמית
-בדוגמית נשמר פיזור מאוזן של אירועים:
-- מספר שנים שונות
-- סוגי אירועים מגוונים
-- מספר משחקים שונים
-
-בנוסף, הקוד מדפיס פלט שמאשר את הפיזור (כמות אירועים לכל שנה).
-
-### אופן הרצה
- 
-קודם יש להריץ את  part_B_create_full_datalake.py ורק אז את part_B_create_sample_datalake.py
-
+### Data Distribution Layout
+The target directory efficiently groups events dynamically by tournament dates. Example partitions include:
+* `year_part=1958/month_part=6`
+* `year_part=1970/month_part=6`
+* `year_part=2018/month_part=7`
+* `year_part=2022/month_part=12`
 
 ---
 
-## שלב ג – מידע ראשוני בסיסי (EDA)
+## Phase C: Exploratory Data Analysis (EDA) via Pure SQL
 
-### מטרה
-חקירה בסיסית של המאגר באמצעות **שאילתות SQL בלבד**, על גבי ה-Data Lake.
+Data verification, structural profiling, and semantic checks are performed entirely using embedded SQL queries running over the Parquet files.
 
-### קבצים
-- part_C_basic_info.py
+### Dataset Profile Metrics
+* **Total Record Count:** 524,490 distinct match events.
+* **Feature Columns:** 47 schema attributes tracking dimensional information.
 
+### Core Schema Definition (Truncated Sample)
 
-### אופן הרצה
-- הקוד יכל לעבוד גם על הדאטה המלא וגם על הדוגמית
--  הבחירה נעשית באמצעות דגל אחד בקוד בשורה 20, על הבודקת לשנות לTRUE:
-```python
-USE_SAMPLE = True
-```
+| Column Name | Data Type | Nullable | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | UUID | YES | Unique event identifier |
+| `index` | BIGINT | YES | Event sequence order within the match |
+| `period` | BIGINT | YES | Match half identifier |
+| `timestamp` | TIME | YES | Exact structural match clock time |
+| `type` | STRUCT | YES | Nested event classification (ID, Name) |
+| `possession_team` | STRUCT | YES | Nested team metrics holding current possession |
+| `year_part` | BIGINT | YES | *Partition Column* - Tournament Year |
+| `month_part` | BIGINT | YES | *Partition Column* - Tournament Month |
 
-
-## פלט הרצת שלב ג – part_C_basic_info.py
-
-<div dir="ltr">
-
-```text
-
-[18:26:52] Connecting to Data Lake
-
-[18:26:52] Total number of rows
-total_rows: 524490
-
-[18:26:52] Schema (columns and types)
-num_columns: 47
-
-┌──────────────────┬───────────────────────────────────────────────────┬─────────┬─────────┬─────────┬─────────┐
-│ column_name      │ column_type                                       │ null    │ key     │ default │ extra   │
-├──────────────────┼───────────────────────────────────────────────────┼─────────┼─────────┼─────────┼─────────┤
-│ id               │ UUID                                              │ YES     │ NULL    │ NULL    │ NULL    │
-│ index            │ BIGINT                                            │ YES     │ NULL    │ NULL    │ NULL    │
-│ period           │ BIGINT                                            │ YES     │ NULL    │ NULL    │ NULL    │
-│ timestamp        │ TIME                                              │ YES     │ NULL    │ NULL    │ NULL    │
-│ minute           │ BIGINT                                            │ YES     │ NULL    │ NULL    │ NULL    │
-│ second           │ BIGINT                                            │ YES     │ NULL    │ NULL    │ NULL    │
-│ type             │ STRUCT(id BIGINT, "name" VARCHAR)                 │ YES     │ NULL    │ NULL    │ NULL    │
-│ possession       │ BIGINT                                            │ YES     │ NULL    │ NULL    │ NULL    │
-│ possession_team  │ STRUCT(id BIGINT, "name" VARCHAR)                 │ YES     │ NULL    │ NULL    │ NULL    │
-│ play_pattern     │ STRUCT(id BIGINT, "name" VARCHAR)                 │ YES     │ NULL    │ NULL    │ NULL    │
-│ ...              │ ...                                               │ ...     │ ...     │ ...     │ ...     │
-│ miscontrol       │ STRUCT(aerial_won BOOLEAN)                        │ YES     │ NULL    │ NULL    │ NULL    │
-│ 50_50            │ STRUCT(outcome STRUCT(id BIGINT, "name" VARCHAR)) │ YES     │ NULL    │ NULL    │ NULL    │
-│ half_start       │ STRUCT(late_video_start BOOLEAN)                  │ YES     │ NULL    │ NULL    │ NULL    │
-│ player_off       │ STRUCT(permanent BOOLEAN)                         │ YES     │ NULL    │ NULL    │ NULL    │
-│ filename         │ VARCHAR                                           │ YES     │ NULL    │ NULL    │ NULL    │
-│ competition_name │ VARCHAR                                           │ YES     │ NULL    │ NULL    │ NULL    │
-│ season_name      │ VARCHAR                                           │ YES     │ NULL    │ NULL    │ NULL    │
-│ match_date       │ DATE                                              │ YES     │ NULL    │ NULL    │ NULL    │
-│ month_part       │ BIGINT                                            │ YES     │ NULL    │ NULL    │ NULL    │
-│ year_part        │ BIGINT                                            │ YES     │ NULL    │ NULL    │ NULL    │
-└──────────────────┴───────────────────────────────────────────────────┴─────────┴─────────┴─────────┴─────────┘
-
-[18:26:52] Sample rows (10)
-(10 שורות לדוגמה הוצגו בהצלחה)
-
-[18:26:52] NULL count per column
-nulls[duration]: 163674
-nulls[tactics]: 523816
-nulls[related_events]: 23444
-nulls[player]: 4635
-nulls[position]: 4635
-nulls[location]: 6304
-nulls[pass]: 376756
-nulls[carry]: 406499
-nulls[ball_receipt]: 506030
-nulls[under_pressure]: 421476
-nulls[clearance]: 520782
-nulls[shot]: 520586
-nulls[goalkeeper]: 519876
-nulls[off_camera]: 520566
-nulls[counterpress]: 510170
-nulls[duel]: 515683
-nulls[interception]: 521486
-nulls[out]: 522139
-nulls[foul_won]: 522859
-nulls[dribble]: 519532
-nulls[block]: 524172
-nulls[foul_committed]: 523388
-nulls[ball_recovery]: 523301
-nulls[substitution]: 523477
-nulls[injury_stoppage]: 524384
-nulls[bad_behaviour]: 524390
-nulls[miscontrol]: 524409
-nulls[50_50]: 524030
-nulls[half_start]: 524484
-nulls[player_off]: 524489
-
-[18:26:53] Number of Parquet files in the Data Lake
-parquet_files_count: 11
-
-[18:26:53] List of Parquet files (relative paths)
-year_part=1958/month_part=6
-year_part=1962/month_part=5
-year_part=1970/month_part=6
-year_part=1974/month_part=6
-year_part=1974/month_part=7
-year_part=1986/month_part=6
-year_part=1990/month_part=6
-year_part=2018/month_part=6
-year_part=2018/month_part=7
-year_part=2022/month_part=11
-year_part=2022/month_part=12
-
-[18:26:53] Events per year (distribution check)
-1958: 7341
-1962: 3754
-1970: 20029
-1974: 19259
-1986: 8466
-1990: 3140
-2018: 227849
-2022: 234652
-
-[18:26:53] Most common event types (top 10)
-Pass: 147734
-Ball Receipt*: 137775
-Carry: 117991
-Pressure: 45213
-Ball Recovery: 13701
-Duel: 8807
-Clearance: 5631
-Block: 5198
-Dribble: 4958
-Goal Keeper: 4614
-
-[18:26:53] Done – Part C completed successfully
+### Volumetric Distribution by Tournament Year
+1958: 7,341 events      1974: 19,259 events     2018: 227,849 events
+1962: 3,754 events      1986: 8,466 events      2022: 234,652 events
+1970: 20,029 events     1990: 3,140 events
 
 
-```
-</div>
-
-
-## מידע כללי על הדאטה (Data Overview)
-
-ה־Data Lake שנבנה בפרויקט מבוסס על נתוני אירועים מפורטים ממשחקי **FIFA World Cup**,  
-ומאוחסן בפורמט **Parquet** עם חלוקה למחיצות (Partitions) לפי זמן.
+### Top 10 Most Frequent Event Classifications
+1. **Pass:** 147,734
+2. **Ball Receipt:** 137,775
+3. **Carry:** 117,991
+4. **Pressure:** 45,213
+5. **Ball Recovery:** 13,701
+6. **Duel:** 8,807
+7. **Clearance:** 5,631
+8. **Block:** 5,198
+9. **Dribble:** 4,958
+10. **Goal Keeper:** 4,614
 
 ---
 
-### היקף הנתונים
-- מספר רשומות (שורות): **524,490**
-- מספר עמודות: **47**
-- כל שורה מייצגת **אירוע בודד** שהתרחש במהלך משחק
+## Getting Started & Execution
 
----
+### Prerequisites
+Ensure you have the required dependencies installed:
+```bash
+pip install duckdb
+Running the Pipeline
+Clone the target repository containing the raw StatsBomb structured open data.
 
-### מבנה העמודות
+Initialize and construct the master Data Lake:
 
-#### עמודות מזהים וזמן
-- `id` – מזהה ייחודי לאירוע  
-- `index` – אינדקס האירוע בתוך המשחק  
-- `period` – מחצית המשחק  
-- `timestamp`, `minute`, `second` – זמן מדויק של האירוע  
+Bash
+python part_B_create_full_datalake.py
+Generate the distributed balanced evaluation sample:
 
-#### עמודות תיאור אירוע
-- `type` – סוג האירוע (Pass, Shot, Duel וכו’)  
-- `play_pattern` – דפוס המשחק  
-- `possession`, `possession_team` – מידע על החזקת הכדור  
+Bash
+python part_B_create_sample_datalake.py
+Execute the SQL analytics suite:
 
-#### שחקנים וקבוצות
-- `player` – השחקן המעורב  
-- `position` – מיקום השחקן  
-- `team` – הקבוצה  
-
-#### עמודות ייעודיות לאירועים
-- `pass`, `shot`, `carry`, `duel`, `dribble`, `clearance`, `goalkeeper` ועוד  
-- עמודות אלו מאוכלסות רק כאשר סוג האירוע רלוונטי
-
-#### מטא־דאטה
-- `competition_name` – שם התחרות  
-- `season_name` – עונת המשחקים  
-- `match_date` – תאריך המשחק  
-- `filename` – קובץ המקור של האירוע  
-
-#### עמודות חלוקה למחיצות
-- `year_part` – שנת המשחק  
-- `month_part` – חודש המשחק  
-
----
-
-### ערכים חסרים (NULLs)
-- עמודות מזהים, זמן ותחרות אינן מכילות ערכי NULL  
-- עמודות אירוע ייעודיות מכילות ערכי NULL רבים –  
-  תופעה צפויה במבנה נתונים מבוסס אירועים
-
----
-
-### מבנה האחסון
-- הנתונים מאוחסנים כקבצי **Parquet**
-- חלוקה למחיצות לפי:
-  - `year_part`
-  - `month_part`
-- מבנה זה מאפשר שאילתות יעילות וסריקה ממוקדת לפי זמן
-
----
-
-### סיכום
-ה־Data Lake מייצג מאגר אירועים רחב, עשיר ומפורט,  
-ומאפשר ניתוח אנליטי מתקדם של משחקי גביע העולם בקנה מידה גדול,  
-תוך שמירה על מבנה יעיל, אחיד וניתן להרחבה.
-
-
-</div>
+Bash
+python part_C_basic_info.py
+Note: You can toggle the query execution context between the full production Data Lake or the sample evaluation lake by adjusting the USE_SAMPLE boolean flag on line 20 inside part_C_basic_info.py.
