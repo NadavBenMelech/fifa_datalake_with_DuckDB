@@ -1,4 +1,4 @@
-Markdown
+
 # FIFA World Cup Data Lake with DuckDB
 
 A high performance data engineering pipeline that transforms raw, semi structured FIFA World Cup event data into a highly optimized, partitioned columnar Data Lake using **DuckDB** and **Parquet**. This project demonstrates end-to-end data ingestion, localized partitioning strategy, and pure SQL Exploratory Data Analysis (EDA) without relying on traditional in memory data frameworks like Pandas.
@@ -45,8 +45,9 @@ The pipeline processes data from the **StatsBomb Open Data** ecosystem, utilizin
 ### Ingestion Pipeline Logic
 1.  **Extraction:** Scans and loads semi structured raw JSON match logs.
 2.  **Transformation & Filtering:** Filters datasets explicitly where `competition_name = 'FIFA World Cup'`. It then resolves relationships to map relevant event timelines to their corresponding match profiles.
-3.  **Loading & Partitioning:** Exports records into a highly optimized compressed Parquet layout. Storage is optimized using a strict multi-level partitioning scheme based on time:
-    $$\text{Target Path} = \text{\texttt{year\_part}}=\langle\text{Year}\rangle/\text{\texttt{month\_part}}=\langle\text{Month}\rangle/$$
+3. **Loading & Partitioning:** Exports records into a highly optimized compressed Parquet layout. Storage is optimized using a strict multi level partitioning scheme based on time. The output file structure follows this pattern:
+
+   `target_path = year_part=<Year>/month_part=<Month>/`
 
 ### Data Distribution Layout
 The target directory efficiently groups events dynamically by tournament dates. Example partitions include:
